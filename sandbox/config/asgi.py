@@ -21,9 +21,10 @@ from django_api_kit import DjangoAPIApplication
 from articles.api import api
 
 # Create the combined application
-# API routes are served under /api prefix, Django handles everything else
+# Priority-based routing: new router tries first, Django fallback
+# Both can handle /api/* routes, new router takes priority
 application = DjangoAPIApplication(
     api=api,
     fallback=django_asgi_app,
-    api_prefix="/api",
+    api_prefix="",  # Empty prefix = priority-based routing
 )

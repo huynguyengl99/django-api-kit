@@ -177,6 +177,18 @@ class DjangoAPIApplication:
     """
     ASGI application that combines DjangoAPI with Django fallback.
 
+    Supports two routing modes:
+
+    1. Priority-based routing (api_prefix=""):
+       - New router tries to handle ALL paths first
+       - If no route matches, falls back to Django
+       - Both can handle same paths (e.g., /api/*), new router takes priority
+
+    2. Prefix-based routing (api_prefix="/api"):
+       - Paths starting with prefix → new router (prefix stripped)
+       - All other paths → Django fallback
+       - Legacy behavior for backward compatibility
+
     Usage:
         from django_api_kit import DjangoAPI, DjangoAPIApplication
         from django.core.asgi import get_asgi_application
@@ -184,7 +196,11 @@ class DjangoAPIApplication:
         api = DjangoAPI()
         django_app = get_asgi_application()
 
-        application = DjangoAPIApplication(api, fallback=django_app)
+        # Priority-based (new router first, no prefix needed)
+        application = DjangoAPIApplication(api, fallback=django_app, api_prefix="")
+
+        # Prefix-based (traditional)
+        application = DjangoAPIApplication(api, fallback=django_app, api_prefix="/api")
     """
 
     def __init__(
@@ -221,19 +237,36 @@ class DjangoAPIApplication:
             return
 
         path = scope.get("path", "/")
+        method = scope.get("method", "GET")
 
-        # Check if path matches API prefix
-        if path.startswith(self.api_prefix):
-            # Strip the api_prefix from path for routing
-            stripped_path = path[len(self.api_prefix):] or "/"
-            # Store api_prefix in scope for OpenAPI generation
-            modified_scope = {**scope, "path": stripped_path, "api_prefix": self.api_prefix}
-            await self._router_app(modified_scope, receive, send)
-        elif self.fallback:
-            await self.fallback(scope, receive, send)
+        # If api_prefix is empty, try router first with full path (new behavior)
+        # This allows both Django and new router to handle the same paths,
+        # with new router taking priority
+        if not self.api_prefix:
+            # Check if router can handle this path
+            if self._router_app.can_handle(path, method):
+                # Router handles it - pass through without modification
+                await self._router_app(scope, receive, send)
+            elif self.fallback:
+                # Router can't handle it - try Django fallback
+                await self.fallback(scope, receive, send)
+            else:
+                # No fallback and router can't handle - 404
+                await self._send_404(send)
         else:
-            # No fallback and not an API route - 404
-            await self._send_404(send)
+            # Legacy behavior: use api_prefix to determine routing
+            # Check if path matches API prefix
+            if path.startswith(self.api_prefix):
+                # Strip the api_prefix from path for routing
+                stripped_path = path[len(self.api_prefix):] or "/"
+                # Store api_prefix in scope for OpenAPI generation
+                modified_scope = {**scope, "path": stripped_path, "api_prefix": self.api_prefix}
+                await self._router_app(modified_scope, receive, send)
+            elif self.fallback:
+                await self.fallback(scope, receive, send)
+            else:
+                # No fallback and not an API route - 404
+                await self._send_404(send)
 
     async def _send_404(
         self,

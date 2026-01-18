@@ -13,8 +13,8 @@ api = DjangoAPI(
     description="Example API demonstrating N+1 query issues with nested relationships",
 )
 
-# Register all ViewSets
-api.router.register_viewset("/authors", AuthorViewSet, basename="author")
-api.router.register_viewset("/tags", TagViewSet, basename="tag")
-api.router.register_viewset("/articles", ArticleViewSet, basename="article")
-api.router.register_viewset("/comments", CommentViewSet, basename="comment")
+# Register all ViewSets with full paths (no prefix stripping)
+api.router.register_viewset("/api/authors", AuthorViewSet, basename="author")
+api.router.register_viewset("/api/tags", TagViewSet, basename="tag")
+api.router.register_viewset("/api/articles", ArticleViewSet, basename="article")
+api.router.register_viewset("/api/comments", CommentViewSet, basename="comment")

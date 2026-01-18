@@ -18,12 +18,21 @@ Including another URLconf
 from django.conf import settings
 from django.conf.urls.static import static  # pyright: ignore[reportUnknownVariableType]
 from django.contrib import admin
+from django.http import JsonResponse
 from django.urls import path
 from django.views.generic import RedirectView
+
+
+def legacy_api_view(request):
+    """Example Django view in /api/ namespace."""
+    return JsonResponse({"message": "This is a legacy Django API endpoint", "source": "django"})
+
 
 urlpatterns = [
     path("", RedirectView.as_view(url="admin/")),
     path("admin/", admin.site.urls),
+    # Legacy Django API route - only called if new router doesn't handle it
+    path("api/legacy/", legacy_api_view, name="legacy-api"),
 ]
 
 

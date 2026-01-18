@@ -279,6 +279,18 @@ class RouterApplication:
     def __init__(self, router: Router):
         self.router = router
 
+    def can_handle(self, path: str, method: str = "GET") -> bool:
+        """
+        Check if this router can handle the given path and method.
+
+        Returns True if a matching route exists, False otherwise.
+        """
+        for route in self.router.routes:
+            path_params = route.match(path)
+            if path_params is not None and method in route.methods:
+                return True
+        return False
+
     async def __call__(
         self,
         scope: dict[str, Any],
