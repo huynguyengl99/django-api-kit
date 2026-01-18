@@ -1,0 +1,18 @@
+services:
+  db:
+    image: postgres:16
+    volumes:
+      - "dbdata:/var/lib/postgresql/data"
+    env_file:
+      - .env.test
+    ports:
+      - "5454:5432"
+    networks:
+      - django-api-kit
+
+volumes:
+  dbdata:
+
+networks:
+  django-api-kit:
+    driver: bridge
