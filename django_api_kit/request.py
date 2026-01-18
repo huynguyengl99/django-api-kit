@@ -13,6 +13,23 @@ from django.http import QueryDict
 import msgspec
 
 
+class RequestContext:
+    """
+    Context object for storing resolved objects and params.
+
+    This is a simple namespace where resolvers store loaded domain objects
+    and the framework stores parsed path/query params.
+
+    Example:
+        request.ctx.path = ArticlePath(article_id=123)
+        request.ctx.query = ArticleQuery(limit=10)
+        request.ctx.article = await Article.objects.aget(pk=123)
+        request.ctx.workspace_member = member
+    """
+
+    pass
+
+
 class Request(DjangoASGIRequest):
     """
     django_api_kit Request class, extending Django's ASGIRequest.
@@ -41,6 +58,9 @@ class Request(DjangoASGIRequest):
 
         # Auth attributes (set by authentication classes)
         self._auth: Any = scope.get("auth")
+
+        # Context for storing resolved objects and params
+        self.ctx = RequestContext()
 
     @property
     def path_params(self) -> dict[str, str]:

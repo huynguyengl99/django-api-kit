@@ -73,6 +73,10 @@ from .pagination import (
     PageNumberPagination,
 )
 
+# Params and Resolvers
+from .params import PathParams, QueryParams
+from .resolvers import Resolver
+
 # Permissions
 from .permissions import (
     AllowAny,
@@ -163,6 +167,10 @@ __all__ = [
     "BasePagination",
     "LimitOffsetPagination",
     "PageNumberPagination",
+    # Params and Resolvers
+    "PathParams",
+    "QueryParams",
+    "Resolver",
     # Exceptions
     "APIException",
     "ValidationError",

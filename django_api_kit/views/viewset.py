@@ -13,10 +13,12 @@ from django.db.models import Model, QuerySet
 import msgspec
 from asgiref.sync import sync_to_async
 
-from ..exceptions import MethodNotAllowed, NotFound, ValidationError
+from ..exceptions import APIException, MethodNotAllowed, NotFound, ValidationError
 from ..filters import BaseFilterBackend
+from ..params import PathParams, QueryParams
 from ..permissions import AllowAny, BasePermission
 from ..request import Request
+from ..resolvers import Resolver, execute_resolvers
 from ..responses import Response, encode_json
 from ..serializers import ModelSerializer, Serializer
 from ..status import (
@@ -51,6 +53,78 @@ class ViewSet(View):
 
     # basename for URL generation
     basename: str | None = None
+
+    # Path and query parameter classes
+    path_params: type[PathParams] | None = None
+    query_params: type[QueryParams] | None = None
+
+    # Resolvers to execute before permissions
+    resolvers: Sequence[type[Resolver]] = []
+
+    async def handle(self, body: bytes) -> None:
+        """
+        Main entry point - parse params, execute resolvers, then dispatch.
+        """
+        if self._send is None:
+            raise RuntimeError("View._send not set. View must be called via router.")
+
+        # Create request object
+        request = Request(self.scope, body)
+
+        try:
+            # Parse path and query params into typed objects
+            await self.parse_params(request)
+
+            # Execute resolvers to load domain objects
+            await self.execute_resolvers(request)
+
+            # Check permissions (can now use resolved objects from request.ctx)
+            await self.check_permissions(request)
+
+            # Dispatch to method handler
+            response = await self.dispatch(request)
+
+            # Send response
+            await self.send_api_response(response)
+
+        except APIException as exc:
+            await self.send_error_response(exc)
+        except Exception:
+            await self.handle_exception()
+
+    async def parse_params(self, request: Request) -> None:
+        """
+        Parse path and query parameters into typed objects.
+
+        Stores results in request.ctx.path and request.ctx.query.
+        """
+        # Parse path params if defined
+        if self.path_params is not None:
+            request.ctx.path = self.path_params.from_dict(request.path_params)
+        else:
+            # Default empty path params
+            request.ctx.path = PathParams()
+
+        # Parse query params if defined
+        if self.query_params is not None:
+            request.ctx.query = self.query_params.from_dict(dict(request.query_params))
+        else:
+            # Default empty query params
+            request.ctx.query = QueryParams()
+
+    async def execute_resolvers(self, request: Request) -> None:
+        """
+        Execute resolvers in deterministic order.
+
+        Resolvers load domain objects and store them in request.ctx.
+        """
+        if self.resolvers:
+            await execute_resolvers(
+                self.resolvers,
+                request=request,
+                path=request.ctx.path,
+                query=request.ctx.query,
+            )
 
     async def dispatch(self, request: Request) -> Response | Any:
         """
