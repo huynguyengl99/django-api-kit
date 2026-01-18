@@ -6,7 +6,7 @@ services:
     env_file:
       - .env.test
     ports:
-      - "5454:5432"
+      - "5442:5432"
     networks:
       - django-api-kit
 

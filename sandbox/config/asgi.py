@@ -12,5 +12,18 @@ from django.core.asgi import get_asgi_application
 
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings.dev")
 
-application = get_asgi_application()
+# Initialize Django ASGI application early to ensure apps are loaded
+django_asgi_app = get_asgi_application()
 
+# Import after Django setup
+from django_api_kit import DjangoAPIApplication
+
+from articles.api import api
+
+# Create the combined application
+# API routes are served under /api prefix, Django handles everything else
+application = DjangoAPIApplication(
+    api=api,
+    fallback=django_asgi_app,
+    api_prefix="/api",
+)
