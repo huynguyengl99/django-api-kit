@@ -70,6 +70,7 @@ classifiers = [
 dependencies = [
   "Django>=5.1",
   "django-stubs-ext>=5.1",
+  "msgspec>=0.20.0",
   "structlog>=25.2.0,<26",
 ]
 description = "A lightweight, async-native API framework for Django."
