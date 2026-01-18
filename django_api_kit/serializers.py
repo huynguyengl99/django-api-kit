@@ -57,11 +57,20 @@ class Serializer(Generic[T]):
         """
         Convert a single model instance to output Struct.
 
+        Conversion priority:
+        1. If output class has `from_model()` classmethod, use it (recommended)
+        2. Otherwise, auto-map matching field names (basic cases only)
+
         Override this method to customize serialization.
         """
         if not hasattr(self, "output") or self.output is None:
             raise NotImplementedError("Set 'output' class attribute or override to_output()")
 
+        # Prefer from_model() on output class if available
+        if hasattr(self.output, "from_model"):
+            return self.output.from_model(instance)
+
+        # Fallback: auto-map matching field names
         fields = self.output.__struct_fields__
         data = {}
         for field in fields:

@@ -219,8 +219,37 @@ class ModelViewSet(ViewSet, Generic[ModelT, OutputT]):
         This method runs in a sync context (wrapped by sync_to_async),
         so you can safely access related fields like obj.author, obj.tags.all(), etc.
 
-        Override this method to customize serialization.
+        Conversion priority:
+        1. If output class has `from_model()` classmethod, use it (recommended)
+        2. Otherwise, auto-map matching field names (basic cases only)
+
+        The `from_model()` pattern is recommended because:
+        - Conversion logic lives with the schema (single source of truth)
+        - Composable for nested objects (AuthorOutput.from_model() reused)
+        - Easier to test in isolation
+        - Supports computed fields naturally
+
+        Example output class with from_model:
+            class ArticleOutput(msgspec.Struct):
+                id: int
+                title: str
+                author: AuthorOutput | None = None
+
+                @classmethod
+                def from_model(cls, article):
+                    return cls(
+                        id=article.id,
+                        title=article.title,
+                        author=AuthorOutput.from_model(article.author) if article.author else None,
+                    )
+
+        Override this method if you need view-specific conversion logic.
         """
+        # Prefer from_model() on output class if available
+        if hasattr(self.output, "from_model"):
+            return self.output.from_model(obj)
+
+        # Fallback: auto-map matching field names
         fields = self.output.__struct_fields__
         data = {}
         for field in fields:

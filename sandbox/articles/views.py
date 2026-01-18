@@ -1,8 +1,10 @@
 """
 Article ViewSets using django_api_kit framework.
 
-NOTE: Intentionally NOT using select_related/prefetch_related
-to demonstrate N+1 query issues in the debug panel!
+Demonstrates the recommended `from_model` pattern where conversion logic
+lives on the schema itself. ViewSets become simple and declarative.
+
+NOTE: Uses select_related/prefetch_related to avoid N+1 query issues.
 """
 
 from django_api_kit.permissions import AllowAny
@@ -22,53 +24,45 @@ from .schemas import (
 
 
 class AuthorViewSet(ModelViewSet[Author, AuthorOutput]):
-    """ViewSet for Author model."""
+    """
+    ViewSet for Author model.
+
+    No _to_output override needed - framework auto-detects
+    AuthorOutput.from_model() and uses it.
+    """
 
     queryset = Author.objects.all()
     permission_classes = [AllowAny]
     output = AuthorOutput
     input = AuthorInput
 
-    def _to_output(self, obj: Author) -> AuthorOutput:
-        return AuthorOutput(
-            id=obj.id,
-            name=obj.name,
-            email=obj.email,
-            bio=obj.bio,
-        )
-
 
 class TagViewSet(ModelViewSet[Tag, TagOutput]):
-    """ViewSet for Tag model."""
+    """
+    ViewSet for Tag model.
+
+    No _to_output override needed - framework auto-detects
+    TagOutput.from_model() and uses it.
+    """
 
     queryset = Tag.objects.all()
     permission_classes = [AllowAny]
     output = TagOutput
     input = TagInput
 
-    def _to_output(self, obj: Tag) -> TagOutput:
-        return TagOutput(
-            id=obj.id,
-            name=obj.name,
-            slug=obj.slug,
-        )
-
 
 class CommentViewSet(ModelViewSet[Comment, CommentOutput]):
-    """ViewSet for Comment model."""
+    """
+    ViewSet for Comment model.
+
+    No _to_output override needed - framework auto-detects
+    CommentOutput.from_model() and uses it.
+    """
 
     queryset = Comment.objects.all()
     permission_classes = [AllowAny]
     output = CommentOutput
     input = CommentInput
-
-    def _to_output(self, obj: Comment) -> CommentOutput:
-        return CommentOutput(
-            id=obj.id,
-            author_name=obj.author_name,
-            content=obj.content,
-            created_at=obj.created_at,
-        )
 
 
 class ArticleViewSet(ModelViewSet[Article, ArticleOutput]):
@@ -82,6 +76,9 @@ class ArticleViewSet(ModelViewSet[Article, ArticleOutput]):
 
     Result: 4 queries total instead of 1 + N*3 queries!
 
+    The ArticleOutput.from_model() handles nested serialization by
+    composing AuthorOutput.from_model(), TagOutput.from_model(), etc.
+
     Provides CRUD operations:
     - GET /articles/ - List all articles
     - POST /articles/ - Create a new article
@@ -92,67 +89,39 @@ class ArticleViewSet(ModelViewSet[Article, ArticleOutput]):
     """
 
     # Optimized queryset with prefetching to avoid N+1
-    # queryset = Article.objects.all()
     queryset = (
-        Article.objects
-        .select_related("author")      # ForeignKey - JOIN in main query
-        .prefetch_related("tags")      # ManyToMany - 1 extra query
+        Article.objects.select_related("author")  # ForeignKey - JOIN in main query
+        .prefetch_related("tags")  # ManyToMany - 1 extra query
         .prefetch_related("comments")  # Reverse FK - 1 extra query
     )
     permission_classes = [AllowAny]
 
-    # Schema classes for serialization
+    # Schema classes - ArticleOutput.from_model() is auto-detected
     output = ArticleOutput
     input = ArticleInput
 
-    def _to_output(self, obj: Article) -> ArticleOutput:
-        """
-        Convert Article model to output schema.
 
-        This runs in a sync context (wrapped by framework's sync_to_async),
-        so we can safely access related fields.
-
-        With select_related/prefetch_related on the queryset, these accesses
-        use cached data - no additional queries!
-        """
-        # Already loaded via select_related('author')
-        author = obj.author
-        author_output = (
-            AuthorOutput(
-                id=author.id,
-                name=author.name,
-                email=author.email,
-                bio=author.bio,
-            )
-            if author
-            else None
-        )
-
-        # Already loaded via prefetch_related('tags')
-        tags_output = [
-            TagOutput(id=tag.id, name=tag.name, slug=tag.slug)
-            for tag in obj.tags.all()
-        ]
-
-        # Already loaded via prefetch_related('comments')
-        comments_output = [
-            CommentOutput(
-                id=comment.id,
-                author_name=comment.author_name,
-                content=comment.content,
-                created_at=comment.created_at,
-            )
-            for comment in obj.comments.all()
-        ]
-
-        return ArticleOutput(
-            id=obj.id,
-            title=obj.title,
-            content=obj.content,
-            published=obj.published,
-            created_at=obj.created_at,
-            updated_at=obj.updated_at,
-            author=author_output,
-            tags=tags_output,
-            comments=comments_output,
-        )
+# ============== Context-Aware Serialization Example ==============
+#
+# When you need to pass context to from_model(), override _to_output:
+#
+#   from .schemas import ArticleListOutput
+#
+#   class ArticleListViewSet(ModelViewSet[Article, ArticleListOutput]):
+#       output = ArticleListOutput
+#       queryset = Article.objects.select_related("author").prefetch_related("tags")
+#
+#       def _to_output(self, obj: Article) -> ArticleListOutput:
+#           # Access request via self._request (set by list())
+#           include_author = self._request.query_params.get("include_author", "true") == "true"
+#           include_tags = self._request.query_params.get("include_tags", "true") == "true"
+#
+#           return ArticleListOutput.from_model(
+#               obj,
+#               include_author=include_author,
+#               include_tags=include_tags,
+#           )
+#
+# Usage:
+#   GET /articles-list/?include_author=false  # Skip author data
+#   GET /articles-list/?include_tags=false    # Skip tags data
